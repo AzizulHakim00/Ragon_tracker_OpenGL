@@ -11,6 +11,17 @@ namespace ragon {
 
 const char* label(Mode mode) { return mode == Mode::Exam ? "Exam" : "Normal"; }
 
+const char* label(Application app) {
+    switch (app) {
+        case Application::VSCode: return "Visual Studio Code";
+        case Application::Chrome: return "Google Chrome";
+        case Application::Edge: return "Microsoft Edge";
+        case Application::Firefox: return "Firefox";
+        case Application::ChatGPT: return "ChatGPT";
+    }
+    return "";
+}
+
 const char* label(Signal signal) {
     switch (signal) {
         case Signal::Editor: return "Editor";
@@ -57,26 +68,40 @@ const char* matchAiName(std::string_view title) {
     return nullptr;
 }
 
-Observation browser(const char* title) {
+struct Browser {
+    Application app;
+    const char* process;
+    const char* examTitle;
+    const char* normalTitle;
+};
+
+constexpr Browser browsers[]{
+    {Application::Edge,"msedge.exe","Reference sheet - Microsoft Edge","Project notes - Microsoft Edge"},
+    {Application::Firefox,"firefox.exe","Reference sheet - Firefox","Project notes - Firefox"},
+    {Application::Chrome,"chrome.exe","Reference sheet - Chrome","Project notes - Chrome"}
+};
+
+Observation browser(const Browser& app, const char* title) {
     const char* name = matchAiName(title);
-    return {name ? Signal::AiTitle : Signal::Browser,"msedge.exe",title,name};
+    return {name ? Signal::AiTitle : Signal::Browser,app.process,title,app.app,name};
 }
 }
 
 Observation example(Mode mode, int second, int seat) {
     const int offset = (seat * 3 + 5) % 10;
     const int moment = (second + offset) % 46;
+    const Browser& foreground = browsers[seat%3];
     if (seat % 4 == 1 && moment >= 13 && moment < 23) {
-        return browser("ChatGPT - sample discussion");
+        return browser(foreground,"ChatGPT - sample discussion");
     }
     if (seat % 4 == 2 && moment >= 22 && moment < 33) {
-        return {Signal::Idle, "code.exe", "Workspace - Visual Studio Code"};
+        return {Signal::Idle, "code.exe", "Workspace - Visual Studio Code", Application::VSCode};
     }
     if (moment >= 10 && moment < 33) {
-        return browser(mode == Mode::Exam ? "Reference sheet - Edge" : "Project notes - Edge");
+        return browser(foreground,mode == Mode::Exam ? foreground.examTitle : foreground.normalTitle);
     }
     return {Signal::Editor, "code.exe",
-            mode == Mode::Exam ? "exam_solution.cpp - VS Code" : "lab_notes.md - VS Code"};
+            mode == Mode::Exam ? "exam_solution.cpp - VS Code" : "lab_notes.md - VS Code", Application::VSCode};
 }
 
 void Session::reset(Mode newMode) {
@@ -142,17 +167,12 @@ void Demo::tick(float dt) {
         const auto crossed = [&](float threshold) { return tour < threshold && tour + dt >= threshold; };
         if (crossed(1)) camera = Camera::Faculty;
         if (crossed(4)) session.start();
-        if (crossed(7)) camera = Camera::Classroom;
-        if (crossed(10)) camera = Camera::Workstation;
-        if (crossed(16)) camera = Camera::Classroom;
+        if (crossed(8)) camera = Camera::Workstation;
         if (crossed(24)) {
             selected = 6;
             camera = Camera::FloorPlan;
         }
-        if (crossed(32)) {
-            session.pause();
-            camera = Camera::Faculty;
-        }
+        if (crossed(32)) session.pause();
         if (crossed(37)) {
             session.start();
             selected = 5;
@@ -243,6 +263,10 @@ bool writePdf(std::ostream& out, const Session& session, int seat) {
 }
 
 bool selfTest() {
+    const auto ai = example(Mode::Exam,14,5);
+    if (ai.app != Application::Chrome || !ai.matchedName ||
+        example(Mode::Exam,12,0).app != Application::Edge ||
+        example(Mode::Exam,12,1).app != Application::Firefox) return false;
     if (!matchAiName("chatgpt - example") || matchAiName("reference sheet")) return false;
     Session sample;
     sample.tick(5);

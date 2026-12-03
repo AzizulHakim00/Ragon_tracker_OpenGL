@@ -1,5 +1,6 @@
 #include "graphics.hpp"
 #include "font_atlas.hpp"
+#include "app_icons.hpp"
 
 #include <SDL_opengl.h>
 #include <algorithm>
@@ -13,7 +14,25 @@ namespace {
 constexpr float pi = 3.14159265358979323846f;
 constexpr Color background = rgb(0xECF1EF), header = rgb(0x102D33), light = rgb(0xA4CCC0);
 constexpr Color field = rgb(0xF0F6F1), blue = rgb(0x2F6C89), green = rgb(0x398566);
-GLuint atlas = 0;
+GLuint atlas = 0, appAtlas = 0;
+
+std::vector<unsigned char> decodeBase64(std::string_view encoded) {
+    constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::vector<unsigned char> bytes;
+    bytes.reserve(encoded.size()*3/4);
+    unsigned int buffer = 0;
+    int bits = 0;
+    for (char c : encoded) {
+        const auto n = alphabet.find(c);
+        if (n == std::string_view::npos) break;
+        buffer = (buffer<<6)|static_cast<unsigned int>(n);
+        bits += 6;
+        if (bits < 8) continue;
+        bits -= 8;
+        bytes.push_back(static_cast<unsigned char>(buffer>>bits));
+    }
+    return bytes;
+}
 
 void color(Color c) { glColor4f(c.r,c.g,c.b,c.a); }
 void clipText(float x, float y, std::string value, float maxWidth, float size, Color c) {
@@ -85,11 +104,27 @@ void panelHeader(const Demo& demo) {
     button(nextButton,">");
 }
 
-void signalRow(float y, std::string_view name, std::string value, Color accent = ink, bool highlight = false) {
-    rounded({1013,y,357,49},7,highlight ? rgb(0xF8EBDE) : field);
-    fill({1013,y+7,2,35},highlight ? amber : line);
-    textAt(1027,y+17,name,11,muted,true);
-    clipText(1027,y+39,value,327,16,accent);
+void signalRow(float y, std::string_view name, std::string value, bool highlight = false) {
+    rounded({1013,y,357,43},7,highlight ? rgb(0xF8EBDE) : field);
+    if (highlight) fill({1014,y+7,2,29},amber);
+    textAt(1027,y+15,name,11,muted,true);
+    clipText(1027,y+35,value,324,16,highlight ? amber : ink);
+}
+
+void applications(const Observation& obs, bool sampled) {
+    constexpr Application apps[]{Application::VSCode,Application::Chrome,Application::Edge,
+                                 Application::Firefox,Application::ChatGPT};
+    constexpr std::string_view names[]{"VS Code","Chrome","Edge","Firefox","ChatGPT"};
+    textAt(1014,311,"APPLICATIONS IN THE DEMO",11,muted,true);
+    for (int i=0; i<5; ++i) {
+        const float x = 1013.f+i*72;
+        const bool chat = apps[i] == Application::ChatGPT;
+        const bool active = sampled && (chat ? obs.signal == Signal::AiTitle : obs.app == apps[i]);
+        rounded({x,321,69,48},8,active ? (chat ? rgb(0xDBA57E) : rgb(0x8DBDB0)) : line);
+        rounded({x+1,322,67,46},7,active ? (chat ? rgb(0xFAEEE3) : rgb(0xDFF0EC)) : paper);
+        appIcon(apps[i],x+22,323,0,25);
+        centered(x+34.5f,361,names[i],11,active ? ink : muted,true);
+    }
 }
 
 void signals(const Demo& demo, float seconds) {
@@ -103,7 +138,7 @@ void signals(const Demo& demo, float seconds) {
     const std::string_view status = sampled ? label(obs.signal) : "Waiting for first sample";
     tag(1014,270,status,signal,obs.matchedName && sampled ? rgb(0xF8EBDE) : pale);
     const std::string_view stream = streaming ? "LIVE" : state == State::Ready ? "STANDBY" :
-                                    state == State::Finished ? "SAVED" : "PAUSED";
+                                    state == State::Finished ? "COMPLETE" : "PAUSED";
     dot(1289,282,3.6f,streaming ? green : slate);
     if (streaming) {
         const float phase = std::fmod(seconds,1.f);
@@ -111,12 +146,20 @@ void signals(const Demo& demo, float seconds) {
     }
     textAt(1301,286,stream,12,streaming ? green : muted,true);
 
-    signalRow(305,"FOREGROUND APP",sampled ? obs.process : "Waiting for session");
-    signalRow(359,"WINDOW TITLE",sampled ? obs.title : "Waiting for session");
-    signalRow(413,"BROWSER TITLE",
-              sampled && (obs.signal == Signal::Browser || obs.signal == Signal::AiTitle) ? obs.title : "No browser title");
-    signalRow(467,"AI NAME IN TITLE",sampled && obs.matchedName ? std::string(obs.matchedName)+" keyword matched" : "No title match",
-              sampled && obs.matchedName ? amber : ink,sampled && obs.matchedName);
+    applications(obs,sampled);
+    rounded({1013,379,357,43},7,field);
+    textAt(1027,394,"FOREGROUND APP",11,muted,true);
+    if (sampled) {
+        textAt(1027,414,label(obs.app),16,ink,true);
+        const auto process = std::string_view(obs.process);
+        textAt(1357-width(process,12),411,process,12,muted);
+    } else {
+        textAt(1027,414,"Waiting for session",16,ink);
+    }
+    const bool browser = sampled && obs.app != Application::VSCode;
+    signalRow(427,browser ? "BROWSER TAB TITLE" : "WINDOW TITLE",sampled ? obs.title : "Waiting for session");
+    signalRow(475,"AI NAME IN TITLE",sampled && obs.matchedName ? std::string(obs.matchedName)+" keyword matched" : "No title match",
+              sampled && obs.matchedName);
     const int idle = session.duration(demo.selected,Signal::Idle);
     const auto metric = [&](float x, float w, std::string_view name, int value, Color c) {
         rounded({x,530,w,56},7,field);
@@ -291,31 +334,50 @@ Color signalColor(Signal signal) {
 Rect pipelineRect(int i) { return {239.f+i*285,807,262,50}; }
 
 void initFont() {
-    constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::vector<unsigned char> pixels;
     pixels.reserve(font::width*font::height);
-    unsigned int buffer = 0;
-    int bits = 0;
-    for (char c : std::string_view(font::encoded)) {
-        const auto n = alphabet.find(c);
-        if (n == std::string_view::npos) break;
-        buffer = (buffer<<6) | static_cast<unsigned int>(n);
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            const unsigned int run = (buffer >> bits) & 255;
-            pixels.insert(pixels.end(),(run&15)+1,static_cast<unsigned char>((run>>4)*17));
-        }
-    }
-    glGenTextures(1,&atlas);
-    glBindTexture(GL_TEXTURE_2D,atlas);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,font::width,font::height,0,GL_ALPHA,GL_UNSIGNED_BYTE,pixels.data());
+    for (const auto run : decodeBase64(font::encoded))
+        pixels.insert(pixels.end(),(run&15)+1,static_cast<unsigned char>((run>>4)*17));
+    const auto upload = [](GLuint& texture, GLint format, int w, int h, const unsigned char* data) {
+        glGenTextures(1,&texture);
+        glBindTexture(GL_TEXTURE_2D,texture);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+        glTexImage2D(GL_TEXTURE_2D,0,format,w,h,0,format,GL_UNSIGNED_BYTE,data);
+    };
+    upload(atlas,GL_ALPHA,font::width,font::height,pixels.data());
+    const auto palette = decodeBase64(icons::palette);
+    const auto indices = decodeBase64(icons::indices);
+    pixels.clear();
+    pixels.reserve(indices.size()*4);
+    for (const auto index : indices)
+        pixels.insert(pixels.end(),palette.begin()+4*index,palette.begin()+4*index+4);
+    upload(appAtlas,GL_RGBA,icons::width,icons::size,pixels.data());
 }
 
-void unloadFont() { glDeleteTextures(1,&atlas); }
+void unloadFont() {
+    glDeleteTextures(1,&atlas);
+    glDeleteTextures(1,&appAtlas);
+}
+
+void appIcon(Application app, float x, float top, float z, float side, bool world) {
+    const float u = static_cast<float>(static_cast<int>(app)*icons::size)/icons::width;
+    const float end = u+static_cast<float>(icons::size)/icons::width;
+    const float bottom = top+(world ? -side : side);
+    color(white);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D,appAtlas);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u,0); glVertex3f(x,top,z);
+    glTexCoord2f(end,0); glVertex3f(x+side,top,z);
+    glTexCoord2f(end,1); glVertex3f(x+side,bottom,z);
+    glTexCoord2f(u,1); glVertex3f(x,bottom,z);
+    glEnd();
+    glDisable(GL_TEXTURE_2D);
+}
 
 void useCanvas(Viewport vp) {
     glViewport(vp.x,vp.y,vp.w,vp.h);

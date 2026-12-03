@@ -2,9 +2,9 @@
 
 An interactive C++17 and SDL2/OpenGL classroom demonstration of the Rajon Tracker presentation. The cutaway lab has 12 selectable student workstations, a walking and gesturing teacher, animated workstation screens, and a live session monitor.
 
-![OpenGL classroom and faculty review](docs/faculty-review.webp)
+![Workstation view with Chrome and ChatGPT highlighted](docs/workstation-chatgpt.webp)
 
-[Faculty camera preview](docs/faculty-camera.webp)
+[Faculty camera preview](docs/faculty-camera.webp) · [Faculty review preview](docs/faculty-review.webp)
 
 ## Run the presentation
 
@@ -12,9 +12,9 @@ An interactive C++17 and SDL2/OpenGL classroom demonstration of the Rajon Tracke
 2. The **Faculty review** tab opens automatically. It shows the selected seat's activity timeline, intervals, and title-match duration. Use the arrows or classroom seat markers to inspect another seat.
 3. Click **Export PDF** or **Export CSV**. The report for the selected seat is saved to the folder from which you launched the app. The CSV opens in Excel.
 
-Each workstation uses scripted foreground processes and titles. The local pipeline samples simulated observations once per second, highlights recognized AI names in synthetic browser titles, and combines consecutive observations into intervals in memory. The app does not read real device activity or connect to the production tracker. A title match is contextual evidence for human review.
+Each workstation uses scripted foreground processes and titles. The local pipeline samples simulated observations once per second, highlights recognized AI names in synthetic browser titles, and combines consecutive observations into intervals in memory. The app does not read real device activity or connect to the production tracker. The device panel highlights the foreground app and the ChatGPT tab separately. Chrome, Edge, Firefox, and VS Code appear as simulated apps. A title match is contextual evidence for human review.
 
-To explore without the tour, select **Normal** or **Exam**, start the session, then pause, resume, or complete it with the controls below the classroom. The **Overview**, **Workstation**, **Floor plan**, and **Faculty** cameras move smoothly between views and share the current session. Faculty view follows the teacher as they cross the front aisle. Right-drag inside the scene to orbit and scroll to zoom.
+To explore without the tour, select **Normal** or **Exam**, start the session, then pause, resume, or complete it with the controls below the classroom. The **Overview**, **Workstation**, **Floor plan**, and **Faculty** cameras ease into fixed views and share the current session. The teacher walks across the Faculty view. Right-drag inside the scene to orbit and scroll to zoom.
 
 ## Build and run
 

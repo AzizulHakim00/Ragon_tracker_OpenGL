@@ -231,7 +231,7 @@ struct App {
         time += dt;
         if (!demo.held) displayTime += dt;
         demo.tick(dt);
-        room.update(demo,displayTime,dt);
+        room.update(demo,dt);
     }
 
     void render() {
@@ -287,6 +287,12 @@ bool verifyGraphics(App& app, bool screenshots) {
         if (moment==3 && app.demo.camera != Camera::Faculty) return false;
         if (screenshots && moment==3) name="faculty-camera.ppm";
         if (screenshots && moment==12) name="workstation.ppm";
+        if (moment==20) {
+            const auto obs = app.demo.session.observation(app.demo.selected);
+            if (app.demo.camera != Camera::Workstation || obs.app != Application::Chrome ||
+                obs.signal != Signal::AiTitle) return false;
+            if (screenshots) name="workstation-chatgpt.ppm";
+        }
         if (screenshots && moment==29) name="floor-plan.ppm";
         if (screenshots && moment==52) name="faculty-review.ppm";
         if (!draw(name)) return false;
@@ -294,9 +300,14 @@ bool verifyGraphics(App& app, bool screenshots) {
     if (app.demo.session.state != State::Finished || app.demo.page != Page::Review) return false;
     app.key(SDLK_6);
     for (int i = 0; i < 24; ++i) app.tick(.05f);
+    const auto settled = app.room.pose;
+    for (int i = 0; i < 140; ++i) app.tick(.05f);
+    const auto after = app.room.pose;
+    if (settled.x != after.x || settled.y != after.y || settled.z != after.z ||
+        settled.yaw != after.yaw || settled.pitch != after.pitch || settled.zoom != after.zoom) return false;
     const float heading = app.room.pose.yaw;
     app.room.orbit(40,0);
-    app.room.update(app.demo,app.displayTime,.05f);
+    app.room.update(app.demo,.05f);
     if (app.demo.camera != Camera::Faculty || app.room.pose.yaw <= heading || !draw(nullptr)) return false;
     if (screenshots) {
         std::ofstream csv("sample-report.csv",std::ios::binary), pdf("sample-report.pdf",std::ios::binary);

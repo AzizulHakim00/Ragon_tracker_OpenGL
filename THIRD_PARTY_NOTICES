@@ -204,3 +204,9 @@ Licensed under the Apache License, Version 2.0.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+Application marks are used to identify simulated apps. The marks belong to
+their respective owners.
+- ChatGPT (OpenAI): https://commons.wikimedia.org/wiki/File:ChatGPT_logo.svg
+- Chrome (Google), Edge and Visual Studio Code (Microsoft), Firefox (Mozilla):
+  https://github.com/gilbarbara/logos/tree/main/logos

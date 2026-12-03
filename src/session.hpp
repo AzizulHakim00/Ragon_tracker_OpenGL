@@ -11,6 +11,7 @@ constexpr int seats = 12;
 enum class Mode { Normal, Exam };
 enum class State { Ready, Running, Paused, Finished };
 enum class Signal { Editor, Browser, AiTitle, Idle };
+enum class Application { VSCode, Chrome, Edge, Firefox, ChatGPT };
 enum class Camera { Classroom, Workstation, FloorPlan, Faculty };
 enum class Page { Signals, Review };
 
@@ -18,6 +19,7 @@ struct Observation {
     Signal signal;
     const char* process;
     const char* title;
+    Application app;
     const char* matchedName = nullptr;
 };
 
@@ -61,6 +63,7 @@ struct Demo {
 };
 
 const char* label(Mode mode);
+const char* label(Application app);
 const char* label(Signal signal);
 const char* label(State state, Mode mode);
 Observation example(Mode mode, int second, int seat);

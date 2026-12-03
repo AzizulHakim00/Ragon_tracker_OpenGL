@@ -42,7 +42,7 @@ struct Classroom {
     float transition = 1;
     float orbitYaw = 0, orbitPitch = 0, zoomOffset = 0;
     std::array<Point, seats> badges{};
-    void update(const Demo& demo, float time, float dt);
+    void update(const Demo& demo, float dt);
     void orbit(float dx, float dy);
     void zoom(float steps);
     void draw(const Demo& demo, Viewport viewport, float seconds);
@@ -53,6 +53,7 @@ Rect pipelineRect(int i);
 float width(std::string_view text, float size, bool bold = false);
 void initFont();
 void unloadFont();
+void appIcon(Application app, float x, float top, float z, float side, bool world = false);
 void useCanvas(Viewport vp);
 void fill(Rect r, Color c);
 void rounded(Rect r, float radius, Color c);

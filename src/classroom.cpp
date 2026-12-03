@@ -194,8 +194,8 @@ void table(float wide, float depth, float height) {
     }
 }
 
-void monitor(float x, float y, float z, Signal signal, bool lit, float seconds,
-             float activity = 0, bool facultyScreen = false) {
+void monitor(float x, float y, float z, Signal signal, Application app, bool lit,
+             float seconds, float activity = 0, bool facultyScreen = false) {
     box(x,y+.033f,z,.48f,.065f,.34f,legs);
     box(x,y+.19f,z,.086f,.30f,.085f,trim);
     box(x,y+.49f,z,1.14f,.70f,.103f,dark);
@@ -209,8 +209,12 @@ void monitor(float x, float y, float z, Signal signal, bool lit, float seconds,
     box(x,y+.50f,z+.055f,1.04f,.59f,.011f,shell);
     if (lit && !idle) {
         pixel(0,.236f,1.025f,.076f,accent);
+        if (!facultyScreen) {
+            pixel(-.421f,.230f,.145f,.129f,rgb(0xF3F7F3));
+            appIcon(app,x-.473f,y+.782f,z+.077f,.104f,true);
+        }
         for (int i = 0; i < 3; ++i)
-            pixel(-.438f+.054f*i,.236f,.021f,.018f,rgb(0xDDEBE2));
+            pixel(.34f+.05f*i,.236f,.019f,.019f,rgb(0xDDEBE2));
         if (facultyScreen) {
             for (int i = 0; i < 8; ++i) {
                 const float scale = .23f+.68f*std::abs(std::sin(i*1.45f+seconds*.9f));
@@ -230,11 +234,16 @@ void monitor(float x, float y, float z, Signal signal, bool lit, float seconds,
                 pixel(.16f,-.154f,.014f,.047f,rgb(0xD9F8E0));
         } else {
             pixel(0,.148f,.84f,.044f,rgb(0xBBCFDA));
+            const bool chat = signal == Signal::AiTitle;
+            if (chat) {
+                pixel(-.326f,-.03f,.24f,.26f,rgb(0xFFFFFF));
+                appIcon(Application::ChatGPT,x-.426f,y+.569f,z+.077f,.20f,true);
+            }
             const int shift = static_cast<int>(seconds*.48f+activity)%3;
             for (int i = 0; i < 4; ++i) {
-                const float length = .69f-.09f*((i+shift)%3);
-                pixel(-.39f+length*.5f,.056f-i*.069f,length,.030f,
-                      signal == Signal::AiTitle && i == 0 ? rgb(0xD0A179) : rgb(0x81A6AA));
+                const float length = (chat ? .48f : .69f)-.08f*((i+shift)%3);
+                pixel((chat ? -.15f : -.39f)+length*.5f,.056f-i*.069f,length,.030f,
+                      chat && i == 0 ? rgb(0xD0A179) : rgb(0x81A6AA));
             }
         }
     } else if (idle && lit) {
@@ -322,7 +331,7 @@ void workstation(const Demo& demo, int index, float seconds) {
     glTranslatef(p.x,0,p.z);
     table(2.16f,1.03f,.91f);
     const float screenTime = demo.session.state == State::Running ? seconds : static_cast<float>(demo.session.elapsed);
-    monitor(-.12f,.91f,-.26f,obs.signal,powered,screenTime,static_cast<float>(index));
+    monitor(-.12f,.91f,-.26f,obs.signal,obs.app,powered,screenTime,static_cast<float>(index));
     box(-.14f,.927f,.20f,.68f,.031f,.24f,rgb(0x375B59));
     for (int i = 0; i < 7; ++i) box(-.40f+.086f*i,.947f,.20f,.058f,.011f,.16f,rgb(0x73928C));
     softShape({.40f,.944f,.23f},{.073f,.035f,.101f},dark);
@@ -386,7 +395,7 @@ void faculty(const Demo& demo, float seconds) {
     box(0,.55f,.48f,2.55f,.79f,.11f,rgb(0xB58C61));
     box(0,.57f,.55f,1.63f,.34f,.025f,rgb(0x557E74));
     for (int i = 0; i < 4; ++i) box(-.54f+i*.36f,.57f,.567f,.20f,.038f,.010f,rgb(0xC0D5B8));
-    monitor(-.64f,1.07f,-.10f,Signal::Editor,true,seconds,0,true);
+    monitor(-.64f,1.07f,-.10f,Signal::Editor,Application::VSCode,true,seconds,0,true);
     box(.54f,1.097f,.08f,.53f,.06f,.40f,rgb(0xF1E5C8));
     box(.65f,1.143f,.11f,.39f,.035f,.28f,rgb(0x8DAB98));
     box(.72f,1.16f,-.35f,.49f,.17f,.36f,rgb(0x2D5C55));
@@ -440,7 +449,7 @@ void Classroom::zoom(float steps) {
     zoomOffset = std::clamp(zoomOffset+steps,-4.f,5.f);
 }
 
-void Classroom::update(const Demo& demo, float time, float dt) {
+void Classroom::update(const Demo& demo, float dt) {
     const auto camera = demo.camera;
     const int selected = demo.selected;
     if (camera != previous || (camera == Camera::Workstation && selected != previousSeat)) {
@@ -450,16 +459,14 @@ void Classroom::update(const Demo& demo, float time, float dt) {
         previous = camera;
         previousSeat = selected;
     }
-    const float drift = std::sin(time*.24f);
-    CameraPose target{-.12f+drift*.32f,1.54f,.04f,38+drift*10,36+drift*2,26.6f,.020f};
+    CameraPose target{-.12f,1.52f,.04f,39,36,26.f,.018f};
     if (camera == Camera::Workstation) {
         const auto desk = deskPosition(selected);
-        target = {desk.x-.03f,1.15f,desk.z+.30f,36+drift*14,22+drift*3,7.8f,.031f};
+        target = {desk.x-.03f,1.15f,desk.z+.30f,34,23,7.25f,.029f};
     } else if (camera == Camera::FloorPlan) {
-        target = {0,0,0,drift*2,88,24.5f,0};
+        target = {0,0,0,0,88,24.5f,0};
     } else if (camera == Camera::Faculty) {
-        const auto teacher = teacherAt(time);
-        target = {teacher.location.x-.11f,1.23f,teacher.location.z-.11f,64+drift*8,19+drift*2,7.2f,.027f};
+        target = {.38f,1.24f,-3.38f,42,22,10.2f,.020f};
     }
     if (camera != Camera::FloorPlan) {
         target.yaw += orbitYaw;
@@ -467,6 +474,10 @@ void Classroom::update(const Demo& demo, float time, float dt) {
     }
     target.zoom = std::max(4.6f,target.zoom-zoomOffset);
     transition = std::min(1.f,transition+dt/(demo.guided ? 1.72f : 1.18f));
+    if (transition >= 1.f) {
+        pose = target;
+        return;
+    }
     const float w = smooth(transition);
     const auto mix = [w](float a,float b) { return a+(b-a)*w; };
     pose = {mix(from.x,target.x),mix(from.y,target.y),mix(from.z,target.z),
