@@ -140,7 +140,9 @@ void Demo::tick(float dt) {
     if (held) return;
     if (guided) {
         const auto crossed = [&](float threshold) { return tour < threshold && tour + dt >= threshold; };
+        if (crossed(1)) camera = Camera::Faculty;
         if (crossed(4)) session.start();
+        if (crossed(7)) camera = Camera::Classroom;
         if (crossed(10)) camera = Camera::Workstation;
         if (crossed(16)) camera = Camera::Classroom;
         if (crossed(24)) {
@@ -149,11 +151,12 @@ void Demo::tick(float dt) {
         }
         if (crossed(32)) {
             session.pause();
-            camera = Camera::Classroom;
+            camera = Camera::Faculty;
         }
         if (crossed(37)) {
             session.start();
             selected = 5;
+            camera = Camera::Classroom;
         }
         if (crossed(51)) {
             session.finish();

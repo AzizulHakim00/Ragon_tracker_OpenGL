@@ -11,7 +11,7 @@ constexpr int seats = 12;
 enum class Mode { Normal, Exam };
 enum class State { Ready, Running, Paused, Finished };
 enum class Signal { Editor, Browser, AiTitle, Idle };
-enum class Camera { Classroom, Workstation, FloorPlan };
+enum class Camera { Classroom, Workstation, FloorPlan, Faculty };
 enum class Page { Signals, Review };
 
 struct Observation {

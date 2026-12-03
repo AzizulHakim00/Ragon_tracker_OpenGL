@@ -1,8 +1,10 @@
 # Rajon Tracker OpenGL
 
-An interactive C++17 and SDL2/OpenGL classroom demonstration of the Rajon Tracker presentation. The cutaway lab has 12 selectable student workstations, a faculty station, an animated local processor, and a monitor for device signals and faculty review.
+An interactive C++17 and SDL2/OpenGL classroom demonstration of the Rajon Tracker presentation. The cutaway lab has 12 selectable student workstations, a walking and gesturing teacher, animated workstation screens, and a live session monitor.
 
 ![OpenGL classroom and faculty review](docs/faculty-review.webp)
+
+[Faculty camera preview](docs/faculty-camera.webp)
 
 ## Run the presentation
 
@@ -12,7 +14,7 @@ An interactive C++17 and SDL2/OpenGL classroom demonstration of the Rajon Tracke
 
 Each workstation uses scripted foreground processes and titles. The local pipeline samples simulated observations once per second, highlights recognized AI names in synthetic browser titles, and combines consecutive observations into intervals in memory. The app does not read real device activity or connect to the production tracker. A title match is contextual evidence for human review.
 
-To explore without the tour, select **Normal** or **Exam**, start the session, then pause, resume, or complete it with the controls below the classroom. The **Overview**, **Workstation**, and **Floor plan** cameras share the current session.
+To explore without the tour, select **Normal** or **Exam**, start the session, then pause, resume, or complete it with the controls below the classroom. The **Overview**, **Workstation**, **Floor plan**, and **Faculty** cameras move smoothly between views and share the current session. Faculty view follows the teacher as they cross the front aisle. Right-drag inside the scene to orbit and scroll to zoom.
 
 ## Build and run
 
@@ -50,7 +52,8 @@ cmake --build build
 | 1 / 2 | Choose Normal or Exam mode |
 | Space | Start, pause, or resume a manual session |
 | Enter | Stop a Normal session or complete an Exam session |
-| C or 3 / 4 / 5 | Cycle cameras or choose Overview, Workstation, or Floor plan |
+| C or 3 / 4 / 5 / 6 | Cycle cameras or choose Overview, Workstation, Floor plan, or Faculty |
+| Right-drag / scroll | Orbit or zoom inside the classroom |
 | Click a seat or use ← / → | Change the selected workstation |
 | Tab | Switch Device signals and Faculty review |
 | E / P | Export CSV / PDF after finishing the session |
@@ -65,6 +68,6 @@ ctest --test-dir build --output-on-failure
 ./build/ragon_tracker --smoke-test
 ```
 
-The session test covers observation intervals, title matching, idle duration, pause/resume, normal and exam state transitions, and report generation. The graphical test opens an OpenGL context, checks seat selection, runs the guided tour, renders the camera and review states, and checks for OpenGL errors. On Linux with SDL's offscreen driver and Mesa, run the graphical test with `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`.
+The session test covers observation intervals, title matching, idle duration, pause/resume, normal and exam state transitions, and report generation. The graphical test opens an OpenGL context, checks seat selection and orbit controls, runs the guided tour, renders the camera and review states, and checks for OpenGL errors. On Linux with SDL's offscreen driver and Mesa, run the graphical test with `SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1`.
 
 To build the session test without graphics dependencies, configure CMake with `-DRAGON_HEADLESS=ON`.

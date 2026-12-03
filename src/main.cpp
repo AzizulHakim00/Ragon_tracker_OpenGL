@@ -30,6 +30,7 @@ struct App {
     Classroom room;
     bool running = true;
     bool help = false;
+    bool orbiting = false;
     float time = 0;
     float displayTime = 0;
     float noticeUntil = 0;
@@ -117,13 +118,17 @@ struct App {
         return {(w-wide)/2,(h-high)/2,wide,high};
     }
 
-    void click(int x, int y) {
+    Point canvasPoint(int x, int y) const {
         int wide, high;
         SDL_GetWindowSize(window,&wide,&high);
         const Viewport vp = viewport(wide,high);
-        if (vp.w == 0 || vp.h == 0) return;
-        const float px = (x-vp.x)*static_cast<float>(canvasW)/vp.w;
-        const float py = (y-(high-vp.y-vp.h))*static_cast<float>(canvasH)/vp.h;
+        if (vp.w == 0 || vp.h == 0) return {};
+        return {(x-vp.x)*static_cast<float>(canvasW)/vp.w,
+                (y-(high-vp.y-vp.h))*static_cast<float>(canvasH)/vp.h};
+    }
+
+    void click(int x, int y) {
+        const auto [px,py] = canvasPoint(x,y);
         if (help) {
             help = false;
             return;
@@ -141,6 +146,7 @@ struct App {
         else if (demo.page == Page::Review && hit(csvButton)) exportReport(false);
         else if (demo.page == Page::Review && hit(pdfButton)) exportReport(true);
         else if (hit(scene)) {
+            if (demo.camera == Camera::Faculty) return;
             float nearest = 18;
             int seat = demo.selected;
             for (int i = 0; i < seats; ++i) {
@@ -153,7 +159,7 @@ struct App {
             }
             select(seat);
         } else {
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < 4; ++i) {
                 if (hit(cameraButtons[i])) demo.camera = static_cast<Camera>(i);
             }
             for (int i = 0; i < 4; ++i) {
@@ -181,7 +187,8 @@ struct App {
             case SDLK_3: demo.camera = Camera::Classroom; break;
             case SDLK_4: demo.camera = Camera::Workstation; break;
             case SDLK_5: demo.camera = Camera::FloorPlan; break;
-            case SDLK_c: demo.camera = static_cast<Camera>((static_cast<int>(demo.camera)+1)%3); break;
+            case SDLK_6: demo.camera = Camera::Faculty; break;
+            case SDLK_c: demo.camera = static_cast<Camera>((static_cast<int>(demo.camera)+1)%4); break;
             case SDLK_RIGHT: select(demo.selected+1); break;
             case SDLK_LEFT: select(demo.selected-1); break;
             case SDLK_TAB: demo.page = demo.page == Page::Signals ? Page::Review : Page::Signals; break;
@@ -202,6 +209,21 @@ struct App {
             else if (event.type == SDL_KEYDOWN && !event.key.repeat) key(event.key.keysym.sym);
             else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
                 click(event.button.x,event.button.y);
+            else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
+                const auto p = canvasPoint(event.button.x,event.button.y);
+                orbiting = !help && scene.contains(p.x,p.y);
+            } else if ((event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_RIGHT) ||
+                       (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
+                orbiting = false;
+            } else if (event.type == SDL_MOUSEMOTION && orbiting && !help) {
+                room.orbit(static_cast<float>(event.motion.xrel),static_cast<float>(event.motion.yrel));
+            } else if (event.type == SDL_MOUSEWHEEL && !help) {
+                int x, y;
+                SDL_GetMouseState(&x,&y);
+                const auto p = canvasPoint(x,y);
+                if (scene.contains(p.x,p.y))
+                    room.zoom(static_cast<float>(event.wheel.y)*(event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f));
+            }
         }
     }
 
@@ -209,7 +231,7 @@ struct App {
         time += dt;
         if (!demo.held) displayTime += dt;
         demo.tick(dt);
-        room.update(demo.camera,demo.selected,dt);
+        room.update(demo,displayTime,dt);
     }
 
     void render() {
@@ -257,17 +279,25 @@ bool verifyGraphics(App& app, bool screenshots) {
               high-vp.y-vp.h+static_cast<int>(badge.y*vp.h/canvasH));
     if (app.demo.selected != 0) return false;
     app.key(SDLK_f);
-    constexpr std::array<int,6> moments{6,12,20,29,34,52};
+    constexpr std::array<int,7> moments{3,6,12,20,29,34,52};
     int tick = 0;
     for (const int moment : moments) {
         for (; tick < moment*20; ++tick) app.tick(.05f);
         const char* name = nullptr;
+        if (moment==3 && app.demo.camera != Camera::Faculty) return false;
+        if (screenshots && moment==3) name="faculty-camera.ppm";
         if (screenshots && moment==12) name="workstation.ppm";
         if (screenshots && moment==29) name="floor-plan.ppm";
         if (screenshots && moment==52) name="faculty-review.ppm";
         if (!draw(name)) return false;
     }
     if (app.demo.session.state != State::Finished || app.demo.page != Page::Review) return false;
+    app.key(SDLK_6);
+    for (int i = 0; i < 24; ++i) app.tick(.05f);
+    const float heading = app.room.pose.yaw;
+    app.room.orbit(40,0);
+    app.room.update(app.demo,app.displayTime,.05f);
+    if (app.demo.camera != Camera::Faculty || app.room.pose.yaw <= heading || !draw(nullptr)) return false;
     if (screenshots) {
         std::ofstream csv("sample-report.csv",std::ios::binary), pdf("sample-report.pdf",std::ios::binary);
         if (!writeCsv(csv,app.demo.session,app.demo.selected) || !writePdf(pdf,app.demo.session,app.demo.selected))
@@ -289,17 +319,21 @@ int desktop(bool test, bool screenshots) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
-    SDL_Window* window = SDL_CreateWindow("Rajon Tracker | Classroom Demonstration", SDL_WINDOWPOS_CENTERED,
-        SDL_WINDOWPOS_CENTERED,1280,800,SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-    if (!window) {
-        std::cerr << SDL_GetError() << '\n';
-        SDL_Quit();
-        return 1;
+    SDL_Window* window = nullptr;
+    SDL_GLContext context = nullptr;
+    for (int samples : {4,0}) {
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS,samples > 0 ? 1 : 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES,samples);
+        window = SDL_CreateWindow("Rajon Tracker | Classroom Demonstration", SDL_WINDOWPOS_CENTERED,
+            SDL_WINDOWPOS_CENTERED,1280,800,SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+        if (!window) continue;
+        context = SDL_GL_CreateContext(window);
+        if (context) break;
+        SDL_DestroyWindow(window);
+        window = nullptr;
     }
-    SDL_GLContext context = SDL_GL_CreateContext(window);
     if (!context) {
         std::cerr << SDL_GetError() << '\n';
-        SDL_DestroyWindow(window);
         SDL_Quit();
         return 1;
     }

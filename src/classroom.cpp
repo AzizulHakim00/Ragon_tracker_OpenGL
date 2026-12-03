@@ -3,6 +3,7 @@
 #include <SDL_opengl.h>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace ragon {
 namespace {
@@ -45,16 +46,25 @@ void box(float x, float y, float z, float w, float h, float d, Color paint) {
 
 void softShape(Vec center, Vec size, Color paint) {
     constexpr int latitude = 8, longitude = 14;
-    for (int row = 0; row < latitude; ++row) {
-        glBegin(GL_TRIANGLE_STRIP);
-        for (int j = 0; j <= longitude; ++j) {
-            const float az = 2 * pi * j / longitude;
-            for (int side = 0; side <= 1; ++side) {
-                const float el = pi * (static_cast<float>(row + side) / latitude - .5f);
-                const Vec n{std::cos(el) * std::cos(az), std::sin(el), std::cos(el) * std::sin(az)};
-                color(shade(paint, .86f + .13f * scalar(n, {-.35f, .85f, .4f})));
-                vertex(center + Vec{size.x * n.x, size.y * n.y, size.z * n.z});
+    using Strip = std::array<Vec,(longitude+1)*2>;
+    static const auto strips = [] {
+        std::array<Strip,latitude> mesh{};
+        for (int row = 0; row < latitude; ++row) {
+            for (int j = 0; j <= longitude; ++j) {
+                const float az = 2*pi*j/longitude;
+                for (int side = 0; side <= 1; ++side) {
+                    const float el = pi*(static_cast<float>(row+side)/latitude-.5f);
+                    mesh[row][2*j+side] = {std::cos(el)*std::cos(az),std::sin(el),std::cos(el)*std::sin(az)};
+                }
             }
+        }
+        return mesh;
+    }();
+    for (const auto& strip : strips) {
+        glBegin(GL_TRIANGLE_STRIP);
+        for (Vec n : strip) {
+            color(shade(paint,.87f+.13f*scalar(n,{-.35f,.85f,.4f})));
+            vertex(center+Vec{size.x*n.x,size.y*n.y,size.z*n.z});
         }
         glEnd();
     }
@@ -102,7 +112,10 @@ void plant(float x, float z) {
 }
 
 void roomShell(Mode mode) {
-    box(0,-.28f,0,14.15f,.28f,11.62f,rgb(0x698783));
+    ellipse(.36f,-.44f,.30f,8.7f,7.15f,{.13f,.26f,.27f,.07f});
+    ellipse(.23f,-.43f,.30f,8.1f,6.47f,{.13f,.26f,.27f,.11f});
+    box(0,-.33f,0,14.26f,.19f,11.73f,rgb(0x476866));
+    box(0,-.245f,0,14.19f,.07f,11.66f,rgb(0xA5AD96));
     box(0,-.115f,0,14.06f,.22f,11.54f,rgb(0xB58C66));
     // Alternating staggered oak boards.
     const Color floor[] = {rgb(0xE9C79D), rgb(0xDFBA90), rgb(0xEBCDA7), rgb(0xE3BF97), rgb(0xE6C49D)};
@@ -115,6 +128,14 @@ void roomShell(Mode mode) {
                  {start,.002f,z+.463f},floor[(i*3+j*2)%5]);
             start = end;
         }
+    }
+    // Window reflections land on the oak boards before the desks are drawn.
+    for (int i = 0; i < 5; ++i) {
+        const float z = -4.85f+1.96f*i;
+        quad({-6.79f,.006f,z},{-3.17f,.006f,z+.82f},{-3.17f,.006f,z+1.94f},
+             {-6.79f,.006f,z+1.21f},{1.f,.95f,.70f,.25f});
+        quad({-6.79f,.007f,z+.57f},{-3.17f,.007f,z+1.35f},{-3.17f,.007f,z+1.43f},
+             {-6.79f,.007f,z+.66f},{.34f,.48f,.47f,.12f});
     }
     box(0,2.12f,-5.62f,14.07f,4.24f,.23f,wall);
     box(0,.10f,-5.46f,13.90f,.20f,.13f,trim);
@@ -173,21 +194,53 @@ void table(float wide, float depth, float height) {
     }
 }
 
-void monitor(float x, float y, float z, Signal signal, bool lit) {
+void monitor(float x, float y, float z, Signal signal, bool lit, float seconds,
+             float activity = 0, bool facultyScreen = false) {
     box(x,y+.033f,z,.48f,.065f,.34f,legs);
     box(x,y+.19f,z,.086f,.30f,.085f,trim);
     box(x,y+.49f,z,1.14f,.70f,.103f,dark);
-    const Color off = rgb(0x335252);
-    const Color screen = lit ? (signal == Signal::Idle ? off : rgb(0xB7D9D0)) : off;
-    box(x,y+.50f,z+.055f,1.04f,.59f,.011f,screen);
-    if (lit && signal != Signal::Idle) {
-        box(x,y+.73f,z+.064f,1.03f,.10f,.009f,signalColor(signal));
-        box(x-.40f,y+.469f,z+.067f,.17f,.42f,.008f,rgb(0x87AAA6));
-        for (int i = 0; i < 4; ++i)
-            box(x+.065f-i*.026f,y+.615f-i*.091f,z+.071f,.58f-i*.052f,.031f,.009f,
-                i == 1 ? white : rgb(0x5E9389));
+    const bool idle = signal == Signal::Idle;
+    const Color shell = !lit || idle ? rgb(0x243F45) :
+                        signal == Signal::Editor && !facultyScreen ? rgb(0x1C3A44) : rgb(0xECF2EE);
+    const Color accent = lit && !idle ? signalColor(signal) : slate;
+    const auto pixel = [&](float sx,float sy,float w,float h,Color c) {
+        box(x+sx,y+.50f+sy,z+.070f,w,h,.005f,c);
+    };
+    box(x,y+.50f,z+.055f,1.04f,.59f,.011f,shell);
+    if (lit && !idle) {
+        pixel(0,.236f,1.025f,.076f,accent);
+        for (int i = 0; i < 3; ++i)
+            pixel(-.438f+.054f*i,.236f,.021f,.018f,rgb(0xDDEBE2));
+        if (facultyScreen) {
+            for (int i = 0; i < 8; ++i) {
+                const float scale = .23f+.68f*std::abs(std::sin(i*1.45f+seconds*.9f));
+                const float h = .22f*scale;
+                pixel(-.43f+.115f*i,-.185f+h*.5f,.071f,h,
+                      i < 6 ? rgb(0x338678) : rgb(0xC68653));
+            }
+            pixel(-.21f,.12f,.48f,.035f,rgb(0x769694));
+        } else if (signal == Signal::Editor) {
+            pixel(-.42f,-.016f,.16f,.39f,rgb(0x31535E));
+            for (int i = 0; i < 5; ++i) {
+                const float lead = static_cast<float>(i%3)*.048f;
+                pixel(-.08f+lead,.135f-i*.072f,.31f+lead,.027f,
+                      i%2 ? rgb(0x91C7AB) : rgb(0xC6DFE0));
+            }
+            if (std::fmod(seconds+activity,1.05f)<.61f)
+                pixel(.16f,-.154f,.014f,.047f,rgb(0xD9F8E0));
+        } else {
+            pixel(0,.148f,.84f,.044f,rgb(0xBBCFDA));
+            const int shift = static_cast<int>(seconds*.48f+activity)%3;
+            for (int i = 0; i < 4; ++i) {
+                const float length = .69f-.09f*((i+shift)%3);
+                pixel(-.39f+length*.5f,.056f-i*.069f,length,.030f,
+                      signal == Signal::AiTitle && i == 0 ? rgb(0xD0A179) : rgb(0x81A6AA));
+            }
+        }
+    } else if (idle && lit) {
+        pixel(0,-.010f,.23f,.023f,rgb(0x698989));
     }
-    box(x+.45f,y+.171f,z+.065f,.046f,.025f,.013f,lit ? signalColor(signal) : slate);
+    box(x+.445f,y+.169f,z+.065f,.045f,.021f,.013f,accent);
 }
 
 void chair() {
@@ -200,26 +253,35 @@ void chair() {
     }
 }
 
-void person(int index, float activity, bool instructor = false) {
+void person(int index, float activity, bool instructor = false, float pace = 0, float gait = 0, float gesture = 0) {
     const Color skin[]{rgb(0xBD8565),rgb(0xDFAB85),rgb(0xA77054),rgb(0xE3BA99),rgb(0x98654E)};
     const Color hair[]{rgb(0x362E2B),rgb(0x242E32),rgb(0x4D342A)};
     const Color clothes[]{rgb(0x427F92),rgb(0x647F77),rgb(0xB77553),rgb(0x596B94),
                           rgb(0x3D7570),rgb(0x848451),rgb(0x555773)};
     const Color face = skin[index % 5], scalp = hair[index % 3];
-    const Color top = instructor ? rgb(0xCF8C5F) : clothes[index % 7];
+    const Color top = instructor ? rgb(0xB86142) : clothes[index % 7];
     const Color pants = rgb(0x354B55);
-    const float hip = instructor ? 1.02f : .63f;
+    const float hip = instructor ? 1.02f+.036f*pace*std::cos(2*gait) : .63f;
     softShape({0,hip,.04f},{.28f,.21f,.18f},pants);
     for (int s : {-1,1}) {
         const float x = .145f * s;
-        const Vec a{x,hip-.03f,0}, knee{x,hip-.10f-(instructor?.35f:0),instructor?-.02f:-.32f};
+        const float swing = s*std::sin(gait)*pace;
+        const float lift = std::max(0.f,s*std::cos(gait))*pace*.13f;
+        const Vec a{x,hip-.03f,0};
+        const Vec knee{x,hip-(instructor?.45f:.10f),instructor ? -.055f+swing*.19f : -.32f};
+        const float foot = instructor ? swing*.33f : knee.z+.025f;
         limb(a,knee,.111f,pants);
-        limb(knee,{x,.12f,knee.z+.025f},.079f,pants);
-        softShape({x,.086f,knee.z-.049f},{.106f,.071f,.169f},dark);
+        limb(knee,{x,.12f+lift,foot},.079f,pants);
+        softShape({x,.086f+lift,foot-.074f},{.106f,.071f,.169f},dark);
     }
     softShape({0,hip+.30f,0},{.319f,.40f,.195f},top);
     softShape({0,hip+.63f,-.035f},{.098f,.16f,.091f},face);
-    const float n = activity * .015f;
+    if (instructor) {
+        const auto shirt = rgb(0xF0DDD2);
+        limb({-.12f,hip+.60f,-.11f},{0,hip+.39f,-.20f},.045f,shirt);
+        limb({.12f,hip+.60f,-.11f},{0,hip+.39f,-.20f},.045f,shirt);
+    }
+    const float n = activity * (instructor ? .027f : .018f);
     softShape({n,hip+.85f,-.065f},{.187f,.229f,.174f},face);
     softShape({n,hip+.947f,-.040f},{.192f,.155f,.175f},scalp);
     softShape({n,hip+.865f,.039f},{.181f,.207f,.113f},scalp);
@@ -230,12 +292,17 @@ void person(int index, float activity, bool instructor = false) {
     for (int s : {-1,1}) {
         const float x = s * .28f;
         const Vec shoulder{x,hip+.46f,0};
-        const Vec elbow{x*1.15f, hip+.24f+(instructor && s==1?.17f:0),-.15f};
-        const Vec hand{x*.75f, hip+(instructor && s==1?.63f:.20f)+activity*.025f, instructor?-.24f:-.49f};
+        const float raise = instructor ? gesture*(s > 0 ? 1.f : .36f) : 0;
+        const float swing = instructor ? -s*std::sin(gait)*pace : 0;
+        const Vec elbow{x*1.15f+s*.08f*raise,hip+.24f+.19f*raise,-.10f+.12f*swing};
+        const Vec hand{x*.75f+s*.45f*raise,
+                       hip+(instructor ? .02f+.68f*raise : .20f)+activity*.036f*s,
+                       instructor ? -.055f-.33f*raise+.24f*swing : -.49f+activity*.026f*s};
         limb(shoulder,elbow,.087f,top);
         limb(elbow,hand,.059f,face);
         softShape(hand,{.070f,.045f,.083f},face);
-        if (instructor && s == 1) limb(hand,hand+Vec{.29f,.25f,-.12f},.021f,rgb(0xE6D29E));
+        if (instructor && s == 1)
+            limb(hand,hand+Vec{.10f+raise*.20f,.08f+raise*.17f,-.06f},.017f,rgb(0xE6D29E));
     }
 }
 
@@ -254,7 +321,8 @@ void workstation(const Demo& demo, int index, float seconds) {
     glPushMatrix();
     glTranslatef(p.x,0,p.z);
     table(2.16f,1.03f,.91f);
-    monitor(-.12f,.91f,-.26f,obs.signal,powered);
+    const float screenTime = demo.session.state == State::Running ? seconds : static_cast<float>(demo.session.elapsed);
+    monitor(-.12f,.91f,-.26f,obs.signal,powered,screenTime,static_cast<float>(index));
     box(-.14f,.927f,.20f,.68f,.031f,.24f,rgb(0x375B59));
     for (int i = 0; i < 7; ++i) box(-.40f+.086f*i,.947f,.20f,.058f,.011f,.16f,rgb(0x73928C));
     softShape({.40f,.944f,.23f},{.073f,.035f,.101f},dark);
@@ -269,6 +337,47 @@ void workstation(const Demo& demo, int index, float seconds) {
     glPopMatrix();
 }
 
+struct TeacherPose {
+    Vec location;
+    float yaw, pace, gait, gesture;
+};
+
+float smooth(float x) {
+    x = std::clamp(x,0.f,1.f);
+    return x*x*(3-2*x);
+}
+
+float turn(float from, float to, float amount) {
+    return from + std::remainder(to-from,360.f)*amount;
+}
+
+TeacherPose teacherAt(float seconds) {
+    struct Stop { Vec point; float face, holdUntil, walkUntil; };
+    static constexpr Stop stops[]{
+        {{3.55f,0,-3.87f},165,1.1f,4.6f},
+        {{.52f,0,-3.18f},177,6.1f,9.2f},
+        {{-2.35f,0,-3.06f},190,11.3f,14.8f},
+        {{.58f,0,-3.20f},155,15.6f,19.0f}
+    };
+    const float t = std::fmod(seconds,19.f);
+    for (std::size_t i = 0; i < std::size(stops); ++i) {
+        const auto& at = stops[i];
+        if (t >= at.walkUntil) continue;
+        const auto& next = stops[(i+1)%std::size(stops)];
+        const float u = std::clamp((t-at.holdUntil)/(at.walkUntil-at.holdUntil),0.f,1.f);
+        const float travel = smooth(u);
+        const auto delta = next.point-at.point;
+        const float direction = std::atan2(-delta.x,-delta.z)*180/pi;
+        const float yaw = u < .5f ? turn(at.face,direction,smooth(u/.24f)) :
+                                    turn(direction,next.face,smooth((u-.76f)/.24f));
+        const float stride = std::sin(pi*u);
+        const float gait = travel * std::hypot(delta.x,delta.z) * 2*pi/.76f;
+        const float arm = (.56f+.38f*std::sin(seconds*2.5f))*(1-smooth(stride*1.65f));
+        return {at.point+delta*travel,yaw,stride,gait,arm};
+    }
+    return {stops[0].point,stops[0].face,0,0,0};
+}
+
 void faculty(const Demo& demo, float seconds) {
     ellipse(-4.57f,.013f,-3.93f,1.52f,.98f,{.18f,.23f,.19f,.12f});
     glPushMatrix();
@@ -277,7 +386,7 @@ void faculty(const Demo& demo, float seconds) {
     box(0,.55f,.48f,2.55f,.79f,.11f,rgb(0xB58C61));
     box(0,.57f,.55f,1.63f,.34f,.025f,rgb(0x557E74));
     for (int i = 0; i < 4; ++i) box(-.54f+i*.36f,.57f,.567f,.20f,.038f,.010f,rgb(0xC0D5B8));
-    monitor(-.64f,1.07f,-.10f,Signal::Editor,true);
+    monitor(-.64f,1.07f,-.10f,Signal::Editor,true,seconds,0,true);
     box(.54f,1.097f,.08f,.53f,.06f,.40f,rgb(0xF1E5C8));
     box(.65f,1.143f,.11f,.39f,.035f,.28f,rgb(0x8DAB98));
     box(.72f,1.16f,-.35f,.49f,.17f,.36f,rgb(0x2D5C55));
@@ -290,11 +399,13 @@ void faculty(const Demo& demo, float seconds) {
         ellipse(.72f,1.26f,-.35f,r,r,{led.r,led.g,led.b,.80f*(1-phase)},.83f);
     }
     glPopMatrix();
-    ellipse(3.60f,.014f,-3.87f,.58f,.49f,{.20f,.23f,.15f,.15f});
+    const auto teacher = teacherAt(seconds);
+    ellipse(teacher.location.x+.19f,.015f,teacher.location.z+.12f,.64f,.43f,{.18f,.17f,.15f,.13f});
+    ellipse(teacher.location.x,.017f,teacher.location.z,.35f,.29f,{.18f,.17f,.15f,.14f});
     glPushMatrix();
-    glTranslatef(3.60f,0,-3.91f);
-    glRotatef(184+std::sin(seconds*.7f)*5,0,1,0);
-    person(13,std::sin(seconds*1.5f),true);
+    glTranslatef(teacher.location.x,0,teacher.location.z);
+    glRotatef(teacher.yaw,0,1,0);
+    person(13,std::sin(seconds*1.9f),true,teacher.pace,teacher.gait,teacher.gesture);
     glPopMatrix();
 }
 
@@ -320,21 +431,47 @@ void flow(const Demo& demo, float seconds) {
 
 }
 
-void Classroom::update(Camera camera, int selected, float dt) {
-    CameraPose target{-.12f,1.36f,.04f,39,34,26.5f};
-    if (camera == Camera::Workstation) {
-        const Vec desk = deskPosition(selected);
-        target = {desk.x-.03f,1.20f,desk.z+.35f,33,24,9.3f};
-    } else if (camera == Camera::FloorPlan) {
-        target = {0,0,0,0,87,24.5f};
+void Classroom::orbit(float dx, float dy) {
+    orbitYaw = std::clamp(orbitYaw+dx*.21f,-29.f,31.f);
+    orbitPitch = std::clamp(orbitPitch+dy*.18f,-15.f,15.f);
+}
+
+void Classroom::zoom(float steps) {
+    zoomOffset = std::clamp(zoomOffset+steps,-4.f,5.f);
+}
+
+void Classroom::update(const Demo& demo, float time, float dt) {
+    const auto camera = demo.camera;
+    const int selected = demo.selected;
+    if (camera != previous || (camera == Camera::Workstation && selected != previousSeat)) {
+        from = pose;
+        transition = 0;
+        if (camera != previous) orbitYaw = orbitPitch = zoomOffset = 0;
+        previous = camera;
+        previousSeat = selected;
     }
-    const float a = 1-std::exp(-5*dt);
-    pose.x += (target.x-pose.x)*a;
-    pose.y += (target.y-pose.y)*a;
-    pose.z += (target.z-pose.z)*a;
-    pose.yaw += (target.yaw-pose.yaw)*a;
-    pose.pitch += (target.pitch-pose.pitch)*a;
-    pose.zoom += (target.zoom-pose.zoom)*a;
+    const float drift = std::sin(time*.24f);
+    CameraPose target{-.12f+drift*.32f,1.54f,.04f,38+drift*10,36+drift*2,26.6f,.020f};
+    if (camera == Camera::Workstation) {
+        const auto desk = deskPosition(selected);
+        target = {desk.x-.03f,1.15f,desk.z+.30f,36+drift*14,22+drift*3,7.8f,.031f};
+    } else if (camera == Camera::FloorPlan) {
+        target = {0,0,0,drift*2,88,24.5f,0};
+    } else if (camera == Camera::Faculty) {
+        const auto teacher = teacherAt(time);
+        target = {teacher.location.x-.11f,1.23f,teacher.location.z-.11f,64+drift*8,19+drift*2,7.2f,.027f};
+    }
+    if (camera != Camera::FloorPlan) {
+        target.yaw += orbitYaw;
+        target.pitch = std::clamp(target.pitch+orbitPitch,10.f,78.f);
+    }
+    target.zoom = std::max(4.6f,target.zoom-zoomOffset);
+    transition = std::min(1.f,transition+dt/(demo.guided ? 1.72f : 1.18f));
+    const float w = smooth(transition);
+    const auto mix = [w](float a,float b) { return a+(b-a)*w; };
+    pose = {mix(from.x,target.x),mix(from.y,target.y),mix(from.z,target.z),
+            turn(from.yaw,target.yaw,w),mix(from.pitch,target.pitch),
+            mix(from.zoom,target.zoom),mix(from.perspective,target.perspective)};
 }
 
 void Classroom::draw(const Demo& demo, Viewport vp, float seconds) {
@@ -347,7 +484,11 @@ void Classroom::draw(const Demo& demo, Viewport vp, float seconds) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     const float wide = pose.zoom * .5f, high = wide * scene.h / scene.w;
-    glOrtho(-wide,wide,-high,high,-40,40);
+    // The perspective term eases to zero for a true overhead floor plan.
+    const GLfloat projection[]{
+        1/wide,0,0,0, 0,1/high,0,0, 0,0,-1.f/40,-pose.perspective, 0,0,0,1
+    };
+    glLoadMatrixf(projection);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
     const float cs = std::cos(rad(pose.yaw)), sn = std::sin(rad(pose.yaw));
@@ -364,8 +505,9 @@ void Classroom::draw(const Demo& demo, Viewport vp, float seconds) {
         workstation(demo,i,seconds);
         const Vec world = deskPosition(i) + Vec{-.12f,1.98f,-.26f};
         const Vec local = world - Vec{pose.x,pose.y,pose.z};
-        badges[i] = {scene.x + scene.w * (.5f + scalar(right,local) / (2*wide)),
-                     scene.y + scene.h * (.5f - scalar(up,local) / (2*high))};
+        const float depth = 1-pose.perspective*scalar(eye,local);
+        badges[i] = {scene.x + scene.w * (.5f + scalar(right,local) / (2*wide*depth)),
+                     scene.y + scene.h * (.5f - scalar(up,local) / (2*high*depth))};
     }
     faculty(demo,seconds);
     flow(demo,seconds);

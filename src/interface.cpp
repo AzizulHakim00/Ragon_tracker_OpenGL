@@ -11,7 +11,7 @@ namespace ragon {
 namespace {
 
 constexpr float pi = 3.14159265358979323846f;
-constexpr Color background = rgb(0xEEF3ED), header = rgb(0x143B3C), light = rgb(0xA4CCC0);
+constexpr Color background = rgb(0xECF1EF), header = rgb(0x102D33), light = rgb(0xA4CCC0);
 constexpr Color field = rgb(0xF0F6F1), blue = rgb(0x2F6C89), green = rgb(0x398566);
 GLuint atlas = 0;
 
@@ -49,13 +49,12 @@ void leftChrome(const Demo& demo) {
     for (int i = 0; i < 17; ++i) {
         const float y = scene.y + scene.h*i/17.0f;
         fill({scene.x,y,scene.w,scene.h/17.0f+1},
-             rgb(0xE9F2EC - static_cast<unsigned>(i / 4) * 0x000101));
+             rgb(0xEAF2EF - static_cast<unsigned>(i) * 0x010101));
     }
     textAt(67,179,"Classroom",24,ink,true);
-    for (int i = 0; i < 3; ++i) {
-        const char* names[] = {"Overview","Workstation","Floor plan"};
+    const char* names[] = {"Overview","Workstation","Floor plan","Faculty"};
+    for (int i = 0; i < 4; ++i)
         button(cameraButtons[i],names[i],static_cast<int>(demo.camera) == i);
-    }
     stroke(42,683,958,683,line);
     const State s = demo.session.state;
     const std::string_view action = s==State::Running ? "Pause" : s==State::Paused ? "Resume" : "Start session";
@@ -80,43 +79,74 @@ void panelHeader(const Demo& demo) {
     button(signalTab,"Device signals",demo.page == Page::Signals);
     button(reviewTab,"Faculty review",demo.page == Page::Review);
     stroke(987,202,1397,202,line);
-    textAt(1014,230,"SELECTED WORKSTATION",11,muted,true);
+    textAt(1014,230,"SELECTED WORKSTATION",12,muted,true);
     textAt(1012,261,seatId(demo.selected),29,ink,true);
     button(prevButton,"<");
     button(nextButton,">");
 }
 
-void signalRow(float y, std::string_view name, std::string value, Color c) {
-    rounded({1013,y,357,53},8,field);
-    textAt(1027,y+19,name,11,muted,true);
-    clipText(1027,y+42,value,327,16,c);
+void signalRow(float y, std::string_view name, std::string value, Color accent = ink, bool highlight = false) {
+    rounded({1013,y,357,49},7,highlight ? rgb(0xF8EBDE) : field);
+    fill({1013,y+7,2,35},highlight ? amber : line);
+    textAt(1027,y+17,name,11,muted,true);
+    clipText(1027,y+39,value,327,16,accent);
 }
 
-void signals(const Demo& demo) {
+void signals(const Demo& demo, float seconds) {
     const auto& session = demo.session;
-    const auto state = session.state;
+    const State state = session.state;
     const bool sampled = session.elapsed > 0;
+    const bool streaming = state == State::Running && !demo.held;
     const auto obs = session.observation(demo.selected);
-    const Color stateColor = sampled ? signalColor(obs.signal) : slate;
-    dot(1019,279,4,stateColor);
-    textAt(1031,283,sampled ? label(obs.signal) : "Waiting for the first sample",13,stateColor,true);
-    signalRow(304,"FOREGROUND APPLICATION",sampled ? obs.process : "Waiting for session",ink);
-    signalRow(363,"ACTIVE WINDOW TITLE",sampled ? obs.title : "Waiting for session",ink);
-    signalRow(422,"BROWSER PAGE TITLE",
-              sampled && (obs.signal == Signal::Browser || obs.signal == Signal::AiTitle) ? obs.title : "No current browser title",ink);
-    signalRow(481,"AI / LLM NAME IN TITLE",sampled && obs.matchedName ? std::string(obs.matchedName)+" keyword matched" : "No title match",
-              sampled && obs.matchedName ? amber : ink);
-    const int active = session.elapsed - session.duration(demo.selected,Signal::Idle);
-    signalRow(540,"ACTIVE / IDLE DURATION",
-              clockText(active) + " active   /   " +
-              clockText(session.duration(demo.selected,Signal::Idle)) + " idle",ink);
-    stroke(1013,614,1370,614,line);
-    const char* context = state == State::Paused ? "Sampling paused" :
-                          state == State::Finished ? "Session ready for review" : "Local session metadata";
-    textAt(1014,641,context,16,ink,true);
-    textAt(1014,664,"Simulated titles, processes, and intervals.",13,muted);
-    textAt(1014,688,"No screen, keystroke, or document capture.",13,muted);
-    tag(1014,715,std::to_string(session.marks())+" classroom samples",teal,pale);
+    const auto& history = session.logs[demo.selected];
+    const Color signal = sampled ? signalColor(obs.signal) : slate;
+    const std::string_view status = sampled ? label(obs.signal) : "Waiting for first sample";
+    tag(1014,270,status,signal,obs.matchedName && sampled ? rgb(0xF8EBDE) : pale);
+    const std::string_view stream = streaming ? "LIVE" : state == State::Ready ? "STANDBY" :
+                                    state == State::Finished ? "SAVED" : "PAUSED";
+    dot(1289,282,3.6f,streaming ? green : slate);
+    if (streaming) {
+        const float phase = std::fmod(seconds,1.f);
+        ring(1289,282,4+phase*5,{green.r,green.g,green.b,.76f*(1-phase)});
+    }
+    textAt(1301,286,stream,12,streaming ? green : muted,true);
+
+    signalRow(305,"FOREGROUND APP",sampled ? obs.process : "Waiting for session");
+    signalRow(359,"WINDOW TITLE",sampled ? obs.title : "Waiting for session");
+    signalRow(413,"BROWSER TITLE",
+              sampled && (obs.signal == Signal::Browser || obs.signal == Signal::AiTitle) ? obs.title : "No browser title");
+    signalRow(467,"AI NAME IN TITLE",sampled && obs.matchedName ? std::string(obs.matchedName)+" keyword matched" : "No title match",
+              sampled && obs.matchedName ? amber : ink,sampled && obs.matchedName);
+    const int idle = session.duration(demo.selected,Signal::Idle);
+    const auto metric = [&](float x, float w, std::string_view name, int value, Color c) {
+        rounded({x,530,w,56},7,field);
+        textAt(x+12,548,name,11,muted,true);
+        textAt(x+12,575,clockText(value),21,c,true);
+    };
+    metric(1013,173,"ACTIVE TIME",session.elapsed-idle,ink);
+    metric(1194,176,"IDLE TIME",idle,idle > 0 ? amber : ink);
+
+    textAt(1014,614,"Recent activity",17,ink,true);
+    const std::string count = std::to_string(session.marks())+" room samples";
+    textAt(1370-width(count,12),614,count,12,muted);
+    rounded({1014,629,356,21},5,pale);
+    const int window = 24;
+    const int start = std::max(0,session.elapsed-window);
+    const float step = 356.f/window;
+    for (int i = 0; i < window; ++i) {
+        fill({1014+i*step,634,step-2,11},line);
+    }
+    for (const auto item : history) {
+        const int begin = std::max(start,item.from);
+        for (int tick = begin; tick < item.to; ++tick)
+            fill({1014+(tick-start)*step,632,step-2,15},signalColor(item.signal));
+    }
+    textAt(1014,671,clockText(start),12,muted);
+    const auto latest = clockText(session.elapsed);
+    textAt(1370-width(latest,12),671,latest,12,muted);
+    stroke(1014,688,1370,688,line);
+    textAt(1014,712,"Synthetic metadata only",14,ink,true);
+    textAt(1014,736,"Title highlights are for faculty review.",13,muted);
 }
 
 void review(const Demo& demo) {
@@ -129,7 +159,8 @@ void review(const Demo& demo) {
     textAt(1027,338,clockText(s.elapsed-duration(Signal::Idle)),20,ink,true);
     textAt(1205,309,"AI-NAME MATCH TIME",11,muted,true);
     textAt(1205,338,std::to_string(duration(Signal::AiTitle))+" s",20,amber,true);
-    textAt(1013,388,"Activity timeline",18,ink,true);
+    textAt(1013,388,"Activity timeline",20,ink,true);
+    if (s.state == State::Finished) tag(1274,366,"COMPLETE",green,pale);
     rounded({1014,408,356,19},5,pale);
     for (const auto item : log) {
         fill({1014+356.0f*item.from/s.elapsed,408,356.0f*(item.to-item.from)/s.elapsed,19},signalColor(item.signal));
@@ -151,7 +182,8 @@ void review(const Demo& demo) {
     for (size_t i = first; i < log.size(); ++i) {
         const auto item = log[i];
         const float y = 543+27*static_cast<float>(i-first);
-        dot(1019,y-4,4,signalColor(item.signal));
+        if (item.signal == Signal::AiTitle) rounded({1013,y-19,357,24},5,rgb(0xF8EBDE));
+        dot(1022,y-4,4,signalColor(item.signal));
         textAt(1031,y,label(item.signal),13,ink,true);
         textAt(1184,y,clockText(item.from)+" - "+clockText(item.to),12,muted);
     }
@@ -229,7 +261,7 @@ void controls() {
     fill({0,0,canvasW,canvasH},{.04f,.12f,.12f,.67f});
     panel({400,181,640,535},19);
     textAt(436,232,"Demonstration controls",30,ink,true);
-    const char* keys[]{"F","Space","1 / 2","C / 3-5","Left / Right","Enter","Tab","E / P","R","H / Esc"};
+    const char* keys[]{"F","Space","1 / 2","C / 3-6","Left / Right","Enter","Tab","E / P","R","H / Esc"};
     const char* actions[]{"Start or pause the guided exam showcase","Start, pause, or resume a manual session",
                           "Choose Normal or Exam mode","Cycle or choose a classroom camera",
                           "Select a workstation, or click its seat number","Stop or complete the session",
@@ -241,7 +273,7 @@ void controls() {
         textAt(444,y+23,keys[i],15,teal,true);
         textAt(561,y+23,actions[i],15,ink);
     }
-    textAt(436,697,"Click a local pipeline stage for its explanation.",13,muted);
+    textAt(436,697,"Right-drag to orbit. Scroll inside the classroom to zoom.",13,muted);
 }
 
 }
@@ -396,25 +428,36 @@ void drawBackdrop(const Demo& demo, Viewport vp) {
     useCanvas(vp);
     fill({0,0,canvasW,canvasH},background);
     fill({0,0,canvasW,108},header);
+    for (int i = 0; i < 20; ++i)
+        fill({i*72.f,0,72,106},rgb(0x102D33+static_cast<unsigned>(i)*0x000100));
     fill({0,107,canvasW,3},rgb(0x7DB1A1));
     dot(66,54,25,rgb(0xD9EFE0));
     icon(1,66,54,header);
     textAt(106,57,"Rajon Tracker",32,white,true);
-    textAt(107,80,"OPENGL CLASSROOM DEMONSTRATION",12,light,true);
+    textAt(107,80,"OPENGL CLASSROOM SIMULATION",13,light,true);
     tag(938,44,"SIMULATION",white,rgb(0x2D625D));
     darkButton(normalButton,"Normal",demo.session.mode == Mode::Normal);
     darkButton(examButton,"Exam",demo.session.mode == Mode::Exam);
     darkButton(tourButton,demo.held ? "Resume tour" : demo.guided ? "Pause tour" : "Guided demo",true);
     textAt(43,132,"CLASSROOM SESSION",12,teal,true);
-    textAt(986,132,"MONITOR",12,teal,true);
+    textAt(986,132,"SESSION MONITOR",12,teal,true);
     leftChrome(demo);
     panelHeader(demo);
 }
 
 void drawOverlay(const Demo& demo,const Classroom& room,Viewport vp,float time,bool help,std::string_view notice) {
     useCanvas(vp);
-    if (demo.page == Page::Signals) signals(demo); else review(demo);
-    tag(scene.x+18,scene.y+16,sceneCaption(demo),teal,white);
+    if (demo.page == Page::Signals) signals(demo,time); else review(demo);
+    tag(scene.x+18,scene.y+16,sceneCaption(demo),white,header);
+    if (demo.guided) {
+        constexpr Rect progress{771,225,162,5};
+        rounded({757,214,190,42},7,header);
+        fill(progress,rgb(0x375B5F));
+        fill({progress.x,progress.y,progress.w*std::clamp(demo.tour/51.f,0.f,1.f),progress.h},rgb(0x9BDBBD));
+        textAt(771,246,"GUIDED EXAM",10,white,true);
+        const std::string stamp = std::to_string(static_cast<int>(demo.tour))+" / 51 s";
+        textAt(933-width(stamp,10),246,stamp,10,light);
+    }
     const auto seatBadge = [&](int i) {
         const Point p = room.badges[i];
         const bool highlighted = i == demo.selected;
@@ -423,11 +466,19 @@ void drawOverlay(const Demo& demo,const Classroom& room,Viewport vp,float time,b
         const Color c = demo.session.elapsed > 0 ? signalColor(demo.session.observation(i).signal) : teal;
         dot(p.x,p.y+1,r+1,line);
         dot(p.x,p.y,r,highlighted ? c : paper);
-        if (highlighted) ring(p.x,p.y,r+3,c,1.25f);
+        if (highlighted) {
+            ring(p.x,p.y,r+3,c,1.25f);
+            if (demo.session.state == State::Running) {
+                const float phase = std::fmod(time*.8f,1.f);
+                ring(p.x,p.y,r+4+phase*8,{c.r,c.g,c.b,.65f*(1-phase)});
+            }
+        }
         centered(p.x,p.y+4,std::to_string(i+1),highlighted ? 12 : 10,highlighted ? white : c,true);
     };
-    for (int i = 0; i < seats; ++i) if (i != demo.selected) seatBadge(i);
-    seatBadge(demo.selected);
+    if (demo.camera != Camera::Faculty) {
+        for (int i = 0; i < seats; ++i) if (i != demo.selected) seatBadge(i);
+        seatBadge(demo.selected);
+    }
     rounded({scene.x+16,scene.y+scene.h-40,239,28},13,paper);
     dot(scene.x+29,scene.y+scene.h-26,3.8f,blue);
     textAt(scene.x+40,scene.y+scene.h-21,"12 seats",12,ink);
@@ -436,7 +487,7 @@ void drawOverlay(const Demo& demo,const Classroom& room,Viewport vp,float time,b
     dot(scene.x+176,scene.y+scene.h-26,3.8f,green);
     textAt(scene.x+187,scene.y+scene.h-21,"Agent",12,ink);
     pipeline(demo,time);
-    textAt(43,891,"H  Controls    /    F  Guided demo    /    Click a seat to inspect it",11,muted);
+    textAt(43,891,"H  Controls    /    F  Guided demo    /    Right-drag to orbit    /    Scroll to zoom",11,muted);
     if (demo.pipeline >= 0)
         centered(935,891,pipelineDetails[demo.pipeline],11,teal,true);
     if (!notice.empty()) {

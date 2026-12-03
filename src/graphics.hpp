@@ -26,17 +26,25 @@ struct Viewport { int x, y, w, h; };
 
 constexpr Rect scene{43, 203, 914, 479};
 constexpr Rect normalButton{1094, 37, 98, 37}, examButton{1195, 37, 88, 37}, tourButton{1295, 37, 103, 37};
-constexpr Rect cameraButtons[]{{537, 156, 129, 33}, {674, 156, 139, 33}, {821, 156, 134, 33}};
+constexpr Rect cameraButtons[]{{461, 156, 115, 33}, {582, 156, 127, 33},
+                               {715, 156, 115, 33}, {836, 156, 105, 33}};
 constexpr Rect signalTab{1000, 157, 184, 34}, reviewTab{1191, 157, 205, 34};
 constexpr Rect beginButton{78, 723, 129, 36}, finishButton{214, 723, 120, 36};
 constexpr Rect prevButton{1304, 236, 37, 31}, nextButton{1348, 236, 37, 31};
 constexpr Rect csvButton{1013, 689, 170, 38}, pdfButton{1190, 689, 180, 38};
 
-struct CameraPose { float x, y, z, yaw, pitch, zoom; };
+struct CameraPose { float x, y, z, yaw, pitch, zoom, perspective; };
 struct Classroom {
-    CameraPose pose{-.12f, 1.36f, .04f, 39, 34, 26.5f};
+    CameraPose pose{-.12f, 1.52f, .04f, 39, 36, 26.0f, .018f};
+    CameraPose from = pose;
+    Camera previous = Camera::Classroom;
+    int previousSeat = 5;
+    float transition = 1;
+    float orbitYaw = 0, orbitPitch = 0, zoomOffset = 0;
     std::array<Point, seats> badges{};
-    void update(Camera camera, int selected, float dt);
+    void update(const Demo& demo, float time, float dt);
+    void orbit(float dx, float dy);
+    void zoom(float steps);
     void draw(const Demo& demo, Viewport viewport, float seconds);
 };
 
