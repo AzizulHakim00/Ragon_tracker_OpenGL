@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.16)
+project(RagonTrackerOpenGL LANGUAGES CXX)
+
+option(RAGON_HEADLESS "Build session verification without graphics dependencies" OFF)
+add_executable(ragon_tracker src/main.cpp src/session.cpp)
+target_compile_features(ragon_tracker PRIVATE cxx_std_17)
+set_target_properties(ragon_tracker PROPERTIES CXX_EXTENSIONS OFF)
+
+if(RAGON_HEADLESS)
+    target_compile_definitions(ragon_tracker PRIVATE RAGON_HEADLESS)
+else()
+    find_package(SDL2 REQUIRED CONFIG)
+    find_package(OpenGL REQUIRED)
+    target_sources(ragon_tracker PRIVATE src/classroom.cpp src/interface.cpp)
+    if(TARGET SDL2::SDL2main)
+        target_link_libraries(ragon_tracker PRIVATE SDL2::SDL2main)
+    endif()
+    target_link_libraries(ragon_tracker PRIVATE SDL2::SDL2 OpenGL::GL)
+endif()
+
+if(MSVC)
+    target_compile_options(ragon_tracker PRIVATE /W4)
+else()
+    target_compile_options(ragon_tracker PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+enable_testing()
+add_test(NAME session COMMAND ragon_tracker --self-test)

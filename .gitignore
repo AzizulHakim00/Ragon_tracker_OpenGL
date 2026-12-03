@@ -1,0 +1,7 @@
+/build*/
+/ragon_tracker
+/ragon_tracker.exe
+/RajonTracker_*.csv
+/RajonTracker_*.pdf
+/*.ppm
+/sample-report.*
